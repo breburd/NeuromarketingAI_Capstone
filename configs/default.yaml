@@ -1,0 +1,48 @@
+# Paths are relative to the repository root.
+dataset:
+  repo_id: smpchallenge/SMP-Video
+  configs: [posts, users, videos, labels]
+  split: train            # only train has labels
+  # Join keys. "auto" uses the id-like columns the tables share.
+  # Run scripts/01_inspect_schema.py and set these if auto picks wrong.
+  post_id_col: auto       # e.g. pid
+  user_id_col: auto       # e.g. uid
+  label_col: auto         # e.g. popularity  (s = log2(views / days) + 1)
+  video_path_col: auto    # e.g. video_path
+
+paths:
+  raw_tables: data/raw/tables         # cached parquet copies of the HF tables
+  merged: data/interim/smp_train_merged.parquet
+  sample: data/processed/sample.parquet
+  folds: data/processed/folds.csv
+  videos: data/raw/videos             # local mp4 copies (git-ignored)
+  features: data/features             # one parquet per feature set
+  runs: reports/runs                  # metrics and out-of-fold predictions
+  interim: data/interim               # per-video caches (emotion/, tribe/)
+
+sample:
+  n_videos: 500
+  n_strata: 5             # stratify by label quantile so the sample keeps the label spread
+  seed: 42
+
+cv:
+  n_folds: 5              # GroupKFold by creator: no creator in both train and test
+
+features:
+  # Columns whose names contain any of these are dropped from model inputs,
+  # because they are outcomes or measured after posting (leakage).
+  exclude_patterns: [popularity, view, play_count, share_count, comment_count, label]
+  max_onehot_levels: 30   # string columns with more distinct values are treated as text
+
+emotion:
+  # Stand-in for a LIRIS-ACCEDE readout: zero-shot CLIP on sampled frames.
+  clip_model: openai/clip-vit-base-patch32
+  frames_per_second: 1
+  max_seconds: 60          # only the first minute of each clip is scored
+  opening_seconds: 3       # "hook" window
+
+tribe:
+  model_id: facebook/tribev2
+  cache_folder: data/interim/tribe_cache   # model weights
+  seconds_per_timestep: 1.0                # check against preds.shape vs clip length on your first video
+  opening_seconds: 5                       # neuroforecasting window (Tong et al. 2020)

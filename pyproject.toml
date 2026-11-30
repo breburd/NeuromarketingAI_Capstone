@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "viralads"
+version = "0.1.0"
+description = "Predict virality and backlash risk of influencer video ads (neuromarketing capstone)"
+requires-python = ">=3.10"
+dependencies = [
+  "pandas>=2.1", "numpy>=1.26", "scikit-learn>=1.4", "scipy>=1.11",
+  "pyarrow>=14", "pyyaml>=6", "python-dotenv>=1.0",
+  "datasets>=2.19", "huggingface_hub>=0.23",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+emotion = ["torch>=2.1", "transformers>=4.40", "opencv-python-headless>=4.8", "pillow>=10"]
+# TRIBE v2 itself installs from GitHub; see README.
+tribe = ["nilearn>=0.10.3", "opencv-python-headless>=4.8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

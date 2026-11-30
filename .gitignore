@@ -1,0 +1,25 @@
+# Secrets: never commit these
+.env
+*.env
+!.env.example
+
+# Data and models (too big for git; the SMP license also forbids redistribution)
+data/raw/*
+data/interim/*
+data/processed/*
+data/features/*
+!data/**/.gitkeep
+*.mp4
+*.parquet
+models/
+reports/runs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
