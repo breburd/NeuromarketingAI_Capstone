@@ -18,6 +18,7 @@ paths:
   videos: data/raw/videos             # local mp4 copies (git-ignored)
   features: data/features             # one parquet per feature set
   runs: reports/runs                  # metrics and out-of-fold predictions
+  models: models                      # trained bundles for the app (git-ignored)
   interim: data/interim               # per-video caches (emotion/, tribe/)
 
 sample:

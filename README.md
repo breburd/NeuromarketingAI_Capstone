@@ -102,6 +102,31 @@ Each run saves `summary.json`, per-fold metrics and out-of-fold predictions in
 `reports/runs/<name>/`. Metrics: Spearman, MAE, RMSE, R², and MAPE (the SMP Challenge metric).
 Every run also reports a mean-predictor reference that a useful model must beat.
 
+## Web app: score a new ad
+
+`notebooks/viral_ads_app.ipynb` runs the steps above cell by cell, trains the app's final models
+into `models/`, and launches a Gradio web app. Upload an ad video (and optionally the creator's
+follower count, caption and so on) to get:
+
+* **Virality:** predicted SMP popularity score and its percentile among the 500 sample videos, from
+  every model that can run, each shown with its cross-validated Spearman so you can see how far to
+  trust it.
+* **Backlash:** warning signals only (anger, disgust, negative valence compared with the sample),
+  because there are no backlash labels yet. A future `models/backlash.joblib` is picked up
+  automatically.
+* An emotion timeline chart and, on a GPU, TRIBE v2 region responses.
+
+```bash
+pip install -e ".[emotion,app]"
+python scripts/08_app.py --fit       # train the app models, then open http://127.0.0.1:7860
+python scripts/08_app.py --share     # public link, e.g. on Colab or a cluster
+```
+
+To use TRIBE v2 in the app, run the notebook on Colab with an A100 (or on a cluster GPU): it
+installs `tribev2`, runs step 07, retrains the app models with the brain features and prints a
+`gradio.live` link you open in your browser. On a machine without a big GPU, the app runs the video
+and creator models only.
+
 ## Layout
 
 ```
@@ -116,6 +141,8 @@ src/viralads/
   features/emotion.py       model 2: CLIP valence/arousal stand-in
   features/tribe.py         model 3: TRIBE v2 runner and region summaries
   features/cache.py         per-video caching, writes the feature parquet
+  app/predictor.py          trains the app's final models, scores one new video
+  app/web.py                Gradio web app
   backlash/                 YouTube pilot and B labels (TODO)
   models/regressors.py      ridge and gradient boosting
   evaluation/               CV loop, metrics, paired bootstrap
