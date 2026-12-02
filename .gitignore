@@ -11,7 +11,7 @@ data/features/*
 !data/**/.gitkeep
 *.mp4
 *.parquet
-models/
+/models/
 reports/runs/
 
 # Python
