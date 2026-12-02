@@ -106,10 +106,12 @@ def _ratio_label(height: float, width: float) -> str:
 
 def tribe_available() -> tuple[bool, str]:
     """TRIBE v2 runs only with the tribev2 package and a CUDA GPU (it needs ~30-40 GB)."""
+    import importlib
     import importlib.util
 
+    importlib.invalidate_caches()  # see packages pip-installed after the kernel started
     if importlib.util.find_spec("tribev2") is None:
-        return False, "tribev2 package not installed"
+        return False, "tribev2 package not installed (run the install cell on a GPU runtime)"
     try:
         import torch
     except ImportError:
