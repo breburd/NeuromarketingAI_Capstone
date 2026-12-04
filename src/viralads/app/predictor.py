@@ -8,10 +8,11 @@ Two halves:
 * `Predictor` loads those bundles, extracts the same features from an uploaded
   mp4 (plus optional creator/post details), and returns predictions.
 
-Backlash: there are no B labels yet (see viralads.backlash). Until a
-models/backlash.joblib bundle exists, `Predictor` only reports descriptive
-warning signals (anger, disgust, negative valence vs. the sample), never a
-backlash prediction.
+Backlash: scripts/11_train_backlash.py saves models/backlash.joblib from the
+YouTube comment pilot. Its score is B_hat = reach x predicted hostility, where
+reach is the virality model's percentile for this video. Until that bundle
+exists, `Predictor` only reports descriptive warning signals (anger, disgust,
+negative valence vs. the sample), never a backlash prediction.
 """
 from __future__ import annotations
 
@@ -269,7 +270,7 @@ class Predictor:
                      .sort_values(["_skip", "cv_spearman"], ascending=[True, False])
                      .drop(columns="_skip").reset_index(drop=True))
         return {"features": feats, "timeline": timeline, "virality": preds, "used_tribe": use_tribe,
-                "backlash": self.backlash_report(feats)}
+                "backlash": self.backlash_report(feats, timeline, creator, preds)}
 
     def tribe_features(self, video_path) -> dict:
         from viralads.config import REPO_ROOT
@@ -282,8 +283,26 @@ class Predictor:
         preds = self._tribe.predict(str(video_path))
         return summarize_tribe(preds, self._masks, t["seconds_per_timestep"], t["opening_seconds"])
 
-    def backlash_report(self, feats: dict) -> dict:
+    def backlash_report(self, feats: dict, timeline: pd.DataFrame | None = None, creator: dict | None = None,
+                        virality: pd.DataFrame | None = None) -> dict:
         """A real prediction if models/backlash.joblib exists; otherwise descriptive signals only."""
+        if self.backlash is not None and self.backlash.get("kind") == "reach_x_neg" and timeline is not None:
+            from viralads.backlash.features import app_features
+            from viralads.backlash.model import score_with_bundle
+
+            creator = creator or {}
+            X = app_features(timeline, self.cfg["emotion"]["opening_seconds"],
+                             creator.get("post_content"), creator.get("user_follower_count"))
+            # Engagement half of B: the most reliable virality model that ran on this video.
+            reach, reach_model = None, None
+            if virality is not None and len(virality) and "percentile" in virality:
+                ok = virality[virality["status"] == "ok"]
+                if len(ok):
+                    reach, reach_model = float(ok.iloc[0]["percentile"]) / 100.0, ok.iloc[0]["model"]
+            out = score_with_bundle(self.backlash, X, reach)
+            return {"kind": "model", "title": self.backlash["title"], "cv_spearman": self.backlash["cv"]["spearman"],
+                    "cv_spearman_neg": self.backlash["cv"].get("spearman_neg"),
+                    "n_train": self.backlash["n_train"], "reach_model": reach_model, **out}
         if self.backlash is not None:
             b = self.backlash
             s = self._score_bundle(b, feats)  # missing features become NaN (gbm handles them)

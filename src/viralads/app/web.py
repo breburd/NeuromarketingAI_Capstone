@@ -129,7 +129,23 @@ def build_app(cfg_path=None, predictor: Predictor | None = None):
            if c in v.columns]]
 
         b = r["backlash"]
-        if b["kind"] == "model":
+        if b["kind"] == "model" and "negativity" in b:
+            reach_note = (f"from the virality model ({b['reach_model']})" if b["reach_source"] == "virality model"
+                          else "from the pilot's own reach model, because no virality model could run")
+            back_md = (f"## Backlash risk: **{_tier(b['percentile'])}**\n"
+                       f"Risk score **{b['score']:.2f}** (0 to 1), higher than **{b['percentile']:.0f}%** of the "
+                       f"{b['n_train']} sponsored YouTube Shorts in the pilot.\n\n"
+                       f"* Expected reach: higher than **{b['reach_percentile']:.0f}%** of videos, {reach_note}\n"
+                       f"* Predicted share of comments attacking the creator or brand: "
+                       f"**{b['negativity']:.0%}**\n\n"
+                       f"Risk = reach x predicted hostility, so it is high only when a video is both widely seen "
+                       f"and broadly attacked. Pilot model, creator-grouped CV Spearman "
+                       f"{b['cv_spearman']:.2f} (hostility alone {b['cv_spearman_neg']:.2f}); treat it as a proof "
+                       f"of concept. The table lists what pushed predicted hostility up or down.")
+            if b["cv_spearman"] < 0.2:
+                back_md += "\n\n> This model barely beats guessing in cross-validation, so treat it as weak evidence."
+            back_df = b["drivers"]
+        elif b["kind"] == "model":
             back_md = (f"## Backlash risk: **{_tier(b['percentile'])}**\n"
                        f"Score {b['score']:.2f}, higher than {b['percentile']:.0f}% of training videos "
                        f"({b['title']}, CV Spearman {b['cv_spearman']:.2f}).")

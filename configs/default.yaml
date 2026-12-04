@@ -47,3 +47,28 @@ tribe:
   cache_folder: data/interim/tribe_cache   # model weights
   seconds_per_timestep: 1.0                # check against preds.shape vs clip length on your first video
   opening_seconds: 5                       # neuroforecasting window (Tong et al. 2020)
+
+backlash:
+  # Pilot of sponsored YouTube Shorts. Collected with YOUTUBE_API_KEY from .env.
+  out_dir: data/raw/youtube
+  queries:                 # 100 quota units per page; 10,000 units/day free
+    - "#ad"
+    - "#sponsored"
+    - "paid partnership"
+    - "sponsored by"
+    - "#ad skincare"
+    - "#ad makeup"
+    - "#ad fitness supplement"
+    - "#ad tech review"
+    - "#ad food"
+    - "brand deal"
+    # Seed controversy on purpose: true backlash is rare in a random sample.
+    - "brand deal backlash"
+    - "sponsor controversy influencer"
+  pages_per_query: 1
+  min_age_days: 7          # only videos at least a week old, so reach has settled
+  max_comments: 200        # top comments by relevance, per video
+  creator_baseline_videos: 25
+  stance_model: MoritzLaurer/deberta-v3-base-zeroshot-v2.0
+  prior_strength: 20       # shrinkage of negativity share toward the dataset mean
+  min_comments: 10         # videos with fewer sampled comments are left out of training
