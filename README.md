@@ -116,6 +116,19 @@ follower count, caption and so on) to get:
   backlash pilot below; until then the app shows warning signals only.
 * An emotion timeline chart and, on a GPU, TRIBE v2 region responses.
 
+**Creator lookup.** Pick the platform, type the creator's name, @handle or profile URL, and click
+*Look up creator* (or just press Predict): the app fills in follower count and the other creator
+fields through each platform's official API. Fields it can't get stay blank for you to type in.
+
+| Platform | What it fills in | What you need in `.env` |
+|---|---|---|
+| YouTube | subscribers, videos | `YOUTUBE_API_KEY` (the same key as the backlash pilot) |
+| TikTok | followers, following, likes, videos | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` from an approved [TikTok Research API](https://developers.tiktok.com/products/research-api/) application |
+| Instagram | followers, following, posts | `IG_ACCESS_TOKEN`, `IG_USER_ID` (Graph API Business Discovery; only finds business or creator accounts) |
+
+The creator model was trained on TikTok accounts (SMP-Video), so YouTube and Instagram counts are
+an approximation.
+
 ```bash
 pip install -e ".[emotion,app]"
 python scripts/08_app.py --fit       # train the app models, then open http://127.0.0.1:7860
@@ -183,6 +196,7 @@ src/viralads/
   features/cache.py         per-video caching, writes the feature parquet
   app/predictor.py          trains the app's final models, scores one new video
   app/web.py                Gradio web app
+  app/creators.py           creator lookup (YouTube, TikTok, Instagram official APIs)
   backlash/                 YouTube pilot: collection, stance, B labels, model
   models/regressors.py      ridge and gradient boosting
   evaluation/               CV loop, metrics, paired bootstrap
