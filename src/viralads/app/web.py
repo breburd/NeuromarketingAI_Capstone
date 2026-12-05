@@ -14,6 +14,7 @@ import json
 import numpy as np
 import pandas as pd
 
+from viralads.app.creators import PLATFORMS, CreatorLookupError, configured, lookup_creator
 from viralads.app.predictor import Predictor, tribe_available
 from viralads.config import load_config
 
@@ -90,11 +91,41 @@ def build_app(cfg_path=None, predictor: Predictor | None = None):
     pred = predictor or Predictor(cfg, keys)
     can_tribe, tribe_note = tribe_available()
     trained = ", ".join(b["title"] for b in pred.bundles.values()) or "none yet: run the training cells first"
+    status = {p: configured(p) for p in PLATFORMS}
+    available = ", ".join(p for p, (ok, _) in status.items() if ok) or "none (add API keys to .env)"
+    if any(not ok for ok, _ in status.values()):
+        available += " · not set up: " + "; ".join(f"{p} ({why})" for p, (ok, why) in status.items() if not ok)
 
-    def run(video, followers, following, likes, n_videos, caption, language, post_time, music,
-            use_tribe, progress=gr.Progress()):
+    def lookup(platform, name):
+        """Fill the creator fields from the platform's API. Fields it can't get keep what was typed."""
+        try:
+            c = lookup_creator(platform, name)
+        except CreatorLookupError as e:
+            return (gr.update(), gr.update(), gr.update(), gr.update(), f"⚠️ {e}", gr.update(open=True))
+        vals = [c["followers"], c["following"], c["likes"], c["videos"]]
+        msg = (f"✅ **{c['display_name']}** on {platform}: "
+               + ", ".join(f"{k} {v:,}" for k, v in zip(("followers", "following", "likes", "videos"), vals)
+                           if v is not None))
+        notes = [c["note"]] if c.get("note") else []
+        if platform != "TikTok":
+            notes.append("The creator model was trained on TikTok accounts (SMP-Video), so other platforms' "
+                         "counts are an approximation.")
+        if notes:
+            msg += "  \n<small>" + " ".join(notes) + "</small>"
+        return (*[gr.update(value=v) if v is not None else gr.update() for v in vals], msg, gr.update(open=True))
+
+    def run(video, platform, creator_name, followers, following, likes, n_videos, caption, language,
+            post_time, music, use_tribe, progress=gr.Progress()):
         if not video:
             raise gr.Error("Upload a video first.")
+        if _num(followers) is None and (creator_name or "").strip():
+            try:  # look the creator up if they typed a name but skipped the button
+                c = lookup_creator(platform, creator_name)
+                followers, following, likes, n_videos = (
+                    c["followers"], following if c["following"] is None else c["following"],
+                    likes if c["likes"] is None else c["likes"], n_videos if c["videos"] is None else c["videos"])
+            except CreatorLookupError as e:
+                gr.Warning(str(e))
         if not pred.bundles:
             raise gr.Error("No trained models found in models/. Run the training section of the notebook.")
         creator = {"user_follower_count": _num(followers), "user_following_count": _num(following),
@@ -129,7 +160,23 @@ def build_app(cfg_path=None, predictor: Predictor | None = None):
            if c in v.columns]]
 
         b = r["backlash"]
-        if b["kind"] == "model":
+        if b["kind"] == "model" and "negativity" in b:
+            reach_note = (f"from the virality model ({b['reach_model']})" if b["reach_source"] == "virality model"
+                          else "from the pilot's own reach model, because no virality model could run")
+            back_md = (f"## Backlash risk: **{_tier(b['percentile'])}**\n"
+                       f"Risk score **{b['score']:.2f}** (0 to 1), higher than **{b['percentile']:.0f}%** of the "
+                       f"{b['n_train']} sponsored YouTube Shorts in the pilot.\n\n"
+                       f"* Expected reach: higher than **{b['reach_percentile']:.0f}%** of videos, {reach_note}\n"
+                       f"* Predicted share of comments attacking the creator or brand: "
+                       f"**{b['negativity']:.0%}**\n\n"
+                       f"Risk = reach x predicted hostility, so it is high only when a video is both widely seen "
+                       f"and broadly attacked. Pilot model, creator-grouped CV Spearman "
+                       f"{b['cv_spearman']:.2f} (hostility alone {b['cv_spearman_neg']:.2f}); treat it as a proof "
+                       f"of concept. The table lists what pushed predicted hostility up or down.")
+            if b["cv_spearman"] < 0.2:
+                back_md += "\n\n> This model barely beats guessing in cross-validation, so treat it as weak evidence."
+            back_df = b["drivers"]
+        elif b["kind"] == "model":
             back_md = (f"## Backlash risk: **{_tier(b['percentile'])}**\n"
                        f"Score {b['score']:.2f}, higher than {b['percentile']:.0f}% of training videos "
                        f"({b['title']}, CV Spearman {b['cv_spearman']:.2f}).")
@@ -163,8 +210,15 @@ def build_app(cfg_path=None, predictor: Predictor | None = None):
         with gr.Row():
             with gr.Column(scale=1):
                 video = gr.Video(label="Ad video (mp4)", sources=["upload"])
+                with gr.Group():
+                    with gr.Row():
+                        platform = gr.Dropdown(PLATFORMS, value="YouTube", label="Platform", scale=1)
+                        creator_name = gr.Textbox(label="Creator name or @handle",
+                                                  placeholder="@creator or profile URL", scale=2)
+                    find = gr.Button("Look up creator", size="sm")
+                    lookup_md = gr.Markdown(f"<small>Lookup available for: {available}</small>")
                 with gr.Accordion("Creator and post details (optional, turns on the creator models)",
-                                  open=False):
+                                  open=False) as details:
                     followers = gr.Number(label="Followers", precision=0)
                     following = gr.Number(label="Following", precision=0)
                     likes = gr.Number(label="Total likes received", precision=0)
@@ -189,8 +243,11 @@ def build_app(cfg_path=None, predictor: Predictor | None = None):
             "come from zero-shot CLIP: they describe what frames look like, not a validated measure "
             "of what viewers feel. TRIBE v2 predicts an average viewer's cortical response "
             "(CC-BY-NC-4.0, research use only).</small>")
-        go.click(run, [video, followers, following, likes, n_videos, caption, language, post_time,
-                       music, use_tribe], [headline, table, plot, back_md, back_df, brain])
+        find.click(lookup, [platform, creator_name], [followers, following, likes, n_videos, lookup_md, details])
+        creator_name.submit(lookup, [platform, creator_name],
+                            [followers, following, likes, n_videos, lookup_md, details])
+        go.click(run, [video, platform, creator_name, followers, following, likes, n_videos, caption, language,
+                       post_time, music, use_tribe], [headline, table, plot, back_md, back_df, brain])
     return app
 
 

@@ -3,7 +3,7 @@
 Neuromarketing capstone. Given a short social video, predict
 
 - **V, virality**: SMP-Video popularity, `s = log2(views / days since posting) + 1`
-- **B, backlash risk**: reach percentile × negativity share of comments (pilot set, later)
+- **B, backlash risk**: reach percentile × share of comments attacking the creator or brand (YouTube Shorts pilot)
 
 and compare four models on the same creator-grouped folds:
 
@@ -111,10 +111,23 @@ follower count, caption and so on) to get:
 * **Virality:** predicted SMP popularity score and its percentile among the 500 sample videos, from
   every model that can run, each shown with its cross-validated Spearman so you can see how far to
   trust it.
-* **Backlash:** warning signals only (anger, disgust, negative valence compared with the sample),
-  because there are no backlash labels yet. A future `models/backlash.joblib` is picked up
-  automatically.
+* **Backlash:** risk score (0 to 1) = the virality model's reach percentile × predicted share of
+  hostile comments, plus what pushed hostility up or down. Needs `models/backlash.joblib` from the
+  backlash pilot below; until then the app shows warning signals only.
 * An emotion timeline chart and, on a GPU, TRIBE v2 region responses.
+
+**Creator lookup.** Pick the platform, type the creator's name, @handle or profile URL, and click
+*Look up creator* (or just press Predict): the app fills in follower count and the other creator
+fields through each platform's official API. Fields it can't get stay blank for you to type in.
+
+| Platform | What it fills in | What you need in `.env` |
+|---|---|---|
+| YouTube | subscribers, videos | `YOUTUBE_API_KEY` (the same key as the backlash pilot) |
+| TikTok | followers, following, likes, videos | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` from an approved [TikTok Research API](https://developers.tiktok.com/products/research-api/) application |
+| Instagram | followers, following, posts | `IG_ACCESS_TOKEN`, `IG_USER_ID` (Graph API Business Discovery; only finds business or creator accounts) |
+
+The creator model was trained on TikTok accounts (SMP-Video), so YouTube and Instagram counts are
+an approximation.
 
 ```bash
 pip install -e ".[emotion,app]"
@@ -126,6 +139,46 @@ To use TRIBE v2 in the app, run the notebook on Colab with an A100 (or on a clus
 installs `tribev2`, runs step 07, retrains the app models with the brain features and prints a
 `gradio.live` link you open in your browser. On a machine without a big GPU, the app runs the video
 and creator models only.
+
+## Backlash model (YouTube Shorts pilot)
+
+**Label.** For each sponsored Short, every sampled comment is labelled by stance: attacks the creator,
+attacks the brand or product, defends, positive, or neutral. Negative sentiment alone is not
+backlash ("this made me cry" is negative but loyal), so only attacks count.
+
+* `neg_share` = like-weighted share of attacking comments, shrunk toward the pooled average
+  (prior strength 20 comments) so a video with 3 comments, 2 hostile, doesn't look like a scandal.
+* `reach_pct` = percentile of over-performance: log views minus the creator's median log views over
+  their recent uploads (falls back to views per day).
+* **B = reach_pct × neg_share**: high only when a video is both widely seen and broadly attacked.
+
+**Model.** `B_hat = reach_hat × neg_hat`. A ridge model predicts hostility (logit of `neg_share`)
+from things known before posting: thumbnail emotion (CLIP valence, arousal, anger, disgust...),
+caption flags (ad disclosure, hard-sell phrases such as codes and links, ALL CAPS, exclamation
+marks) and creator size. In the app, `reach_hat` is the virality model's percentile for the
+uploaded video and the image features come from its opening seconds, so both halves of the
+capstone's definition (high engagement × strongly negative response) come from the trained models.
+Evaluation is creator-grouped CV; the script also prints Spearman correlations of evoked valence,
+anger, disclosure and hard-sell with hostility, which test the Persuasion Knowledge Model and
+negativity-bias hypotheses directly.
+
+```bash
+pip install -e ".[emotion]"
+python scripts/09_collect_youtube.py           # needs YOUTUBE_API_KEY in .env; ~1,200 quota units
+#   then open data/raw/youtube/candidates.csv and set keep=FALSE for non-ads
+python scripts/10_label_comments.py            # zero-shot stance labels + hand_check.csv
+python scripts/10_label_comments.py --agreement   # after hand-labelling ~100 comments: Cohen's kappa
+python scripts/11_train_backlash.py            # CV metrics + models/backlash.joblib for the app
+```
+
+`09` accepts `--video-ids seeds.txt` (ids or URLs, one per line) to add known brand-deal
+controversies on purpose, since real backlash is rare in a random sample. It stores no video
+files, only metadata, thumbnails and comments, and records videos with comments turned off (a
+possible backlash signal in itself; mention them in limitations).
+
+Limits to state in the report: a small pilot (aim for 50 to 150 videos), YouTube rather than
+TikTok/Instagram, thumbnails standing in for the video during training, comments sampled by
+relevance, and zero-shot stance labels validated on about 100 hand labels.
 
 ## Layout
 
@@ -143,7 +196,8 @@ src/viralads/
   features/cache.py         per-video caching, writes the feature parquet
   app/predictor.py          trains the app's final models, scores one new video
   app/web.py                Gradio web app
-  backlash/                 YouTube pilot and B labels (TODO)
+  app/creators.py           creator lookup (YouTube, TikTok, Instagram official APIs)
+  backlash/                 YouTube pilot: collection, stance, B labels, model
   models/regressors.py      ridge and gradient boosting
   evaluation/               CV loop, metrics, paired bootstrap
 tests/                      synthetic SMP-shaped data, end-to-end test
