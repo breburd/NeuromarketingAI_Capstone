@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from viralads.evaluation.cv import cross_validate
+from viralads.evaluation.cv import cross_validate, restrict_to_common_features
 from viralads.evaluation.metrics import regression_metrics
 from viralads.features.metadata import build_metadata_features
 from viralads.models.regressors import make_model
@@ -48,19 +48,27 @@ def _load_feature_table(paths: dict, fs: str, pid: str) -> pd.DataFrame | None:
 
 
 def fit_bundles(cfg: dict, keys: dict, model: str = "gbm", names: list[str] | None = None,
-                verbose: bool = True) -> pd.DataFrame:
+                verbose: bool = True, restrict_to_tribe: bool = False) -> pd.DataFrame:
     """Fit and save every bundle whose feature tables exist. Returns a summary table."""
     import joblib
 
     paths, pid, label = cfg["paths"], keys["post_id"], keys["label"]
-    out_dir = paths["models"]
+    out_dir = paths["models"] / "controlled" if restrict_to_tribe else paths["models"]
     out_dir.mkdir(parents=True, exist_ok=True)
     sample = pd.read_parquet(paths["sample"])[[pid, label]]
     folds = pd.read_csv(paths["folds"])[[pid, "fold"]]
     base = sample.merge(folds, on=pid)
+    if restrict_to_tribe:
+        base = restrict_to_common_features(base, paths, pid)
+    definitions = dict(BUNDLES)
+    if restrict_to_tribe:
+        definitions.update({
+            "creator_brain": (["metadata", "tribe"], "tribe+creator", "Creator + brain response"),
+            "all_features": (["metadata", "tribe", "emotion"], "tribe+creator", "Creator + brain + emotion"),
+        })
     rows = []
-    for name in names or BUNDLES:
-        sets, needs, title = BUNDLES[name]
+    for name in names or definitions:
+        sets, needs, title = definitions[name]
         tables = [_load_feature_table(paths, fs, pid) for fs in sets]
         missing = [fs for fs, t in zip(sets, tables) if t is None]
         if missing:
@@ -68,7 +76,7 @@ def fit_bundles(cfg: dict, keys: dict, model: str = "gbm", names: list[str] | No
             continue
         df = base
         for t in tables:
-            df = df.merge(t, on=pid, how="inner")  # only videos that have every feature set
+            df = df.merge(t, on=pid, how="inner", validate="one_to_one")  # only videos that have every feature set
         if len(df) < MIN_TRAIN:
             rows.append({"bundle": name, "n_train": len(df),
                          "status": f"skipped: only {len(df)} videos have these features (need {MIN_TRAIN})"})
@@ -83,7 +91,7 @@ def fit_bundles(cfg: dict, keys: dict, model: str = "gbm", names: list[str] | No
         final = make_model(model, cfg["sample"]["seed"]).fit(X, y)
         bundle = {
             "name": name, "title": title, "needs": needs, "feature_sets": sets, "columns": cols,
-            "model": final, "model_type": model, "target": label, "n_train": len(df),
+            "model": final, "model_type": model, "target": label, "n_train": len(df), "controlled": restrict_to_tribe,
             "cv": regression_metrics(y, oof), "mean_predictor": regression_metrics(y, ref),
             "label_values": np.sort(y.to_numpy()),
             "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),

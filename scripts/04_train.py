@@ -19,7 +19,7 @@ import pandas as pd
 
 import _bootstrap  # noqa: F401
 from viralads.config import load_config
-from viralads.evaluation.cv import cross_validate
+from viralads.evaluation.cv import cross_validate, restrict_to_common_features
 from viralads.evaluation.metrics import regression_metrics
 
 p = argparse.ArgumentParser()
@@ -28,6 +28,7 @@ p.add_argument("--features", nargs="+", default=["metadata"])
 p.add_argument("--model", choices=["ridge", "gbm"], default="gbm")
 p.add_argument("--name", default=None, help="run name (default: features_model)")
 p.add_argument("--target", default=None, help="label column (default: detected SMP label)")
+p.add_argument("--restrict-to-tribe", action="store_true", help="Use the shared metadata/emotion/TRIBE cohort")
 args = p.parse_args()
 
 cfg = load_config(args.config)
@@ -39,12 +40,14 @@ target = args.target or keys["label"]
 sample = pd.read_parquet(paths["sample"])[[pid, target]]
 folds = pd.read_csv(paths["folds"])[[pid, "fold"]]
 df = sample.merge(folds, on=pid)
+if args.restrict_to_tribe:
+    df = restrict_to_common_features(df, paths, pid)
 feature_cols = []
 for fs in args.features:
     f = pd.read_parquet(paths["features"] / f"{fs}.parquet")
     f = f.rename(columns={c: f"{fs}:{c}" for c in f.columns if c != pid})
     feature_cols += [c for c in f.columns if c != pid]
-    df = df.merge(f, on=pid, how="left")
+    df = df.merge(f, on=pid, how="inner", validate="one_to_one")
 
 X, y = df[feature_cols], df[target].astype(float)
 oof, per_fold = cross_validate(X, y, df["fold"], args.model, cfg["sample"]["seed"])
@@ -56,12 +59,14 @@ for f in df["fold"].unique():
     ref[test] = y[~test].mean()
 
 name = args.name or f"{'+'.join(args.features)}_{args.model}"
+if args.restrict_to_tribe:
+    name += "_controlled"
 run_dir = paths["runs"] / name
 run_dir.mkdir(parents=True, exist_ok=True)
 pd.DataFrame({pid: df[pid], "fold": df["fold"], "y": y, "pred": oof}).to_csv(run_dir / "oof.csv", index=False)
 per_fold.to_csv(run_dir / "per_fold.csv", index=False)
 summary = {"name": name, "features": args.features, "model": args.model, "target": target,
-           "n": len(df), "n_features": len(feature_cols),
+           "controlled": args.restrict_to_tribe, "n": len(df), "n_features": len(feature_cols),
            "overall": regression_metrics(y, oof), "mean_predictor": regression_metrics(y, ref)}
 (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
 
