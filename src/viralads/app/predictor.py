@@ -60,9 +60,15 @@ def fit_bundles(cfg: dict, keys: dict, model: str = "gbm", names: list[str] | No
     base = sample.merge(folds, on=pid)
     if restrict_to_tribe:
         base = restrict_to_common_features(base, paths, pid)
+    definitions = dict(BUNDLES)
+    if restrict_to_tribe:
+        definitions.update({
+            "creator_brain": (["metadata", "tribe"], "tribe+creator", "Creator + brain response"),
+            "all_features": (["metadata", "tribe", "emotion"], "tribe+creator", "Creator + brain + emotion"),
+        })
     rows = []
-    for name in names or BUNDLES:
-        sets, needs, title = BUNDLES[name]
+    for name in names or definitions:
+        sets, needs, title = definitions[name]
         tables = [_load_feature_table(paths, fs, pid) for fs in sets]
         missing = [fs for fs, t in zip(sets, tables) if t is None]
         if missing:
