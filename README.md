@@ -10,7 +10,7 @@ and compare four models on the same creator-grouped folds:
 | # | Model | Feature set(s) | Status |
 |---|-------|----------------|--------|
 | 1 | Traditional baseline | `metadata` (post, video, creator features) | **working** |
-| 2 | Evoked emotion | `emotion` (zero-shot CLIP stand-in until LIRIS-ACCEDE arrives) | `scripts/06_emotion_features.py` |
+| 2 | Evoked emotion | `emotion` (zero-shot CLIP valence/arousal) | `scripts/06_emotion_features.py` |
 | 3 | Brain response | `tribe` (TRIBE v2 region summaries) | `scripts/07_tribe_features.py` |
 | 4 | Brain + emotion | `tribe emotion` | runs once 2 and 3 exist |
 
@@ -63,9 +63,8 @@ python scripts/06_emotion_features.py
 Samples 1 frame per second and scores each one with CLIP against prompts for pleasant vs.
 unpleasant (valence), calm vs. exciting (arousal), and six basic emotions. Per video it
 writes the mean, spread, min, max, opening 3 s ("hook") and trend over the clip. This is a
-stand-in: it describes what frames look like, not a validated measure of what viewers
-feel. When LIRIS-ACCEDE arrives, fit a ridge readout from CLIP frame embeddings to the
-LIRIS ratings and swap it in (see the docstring in `src/viralads/features/emotion.py`).
+zero-shot measure: it describes what frames look like, not a validated measure of what
+viewers feel (LIRIS-ACCEDE ratings were planned for calibration but were not used).
 
 **Model 3, TRIBE v2** (needs a large GPU, about 30 to 40 GB, such as a Colab A100):
 
@@ -217,8 +216,63 @@ notebooks/, reports/        analysis and figures
 - **Creator totals are measured at crawl time**, so they partly include the target video's
   own success. Mention this in limitations.
 
-## Data license
+## Datasets & models
 
-SMP-Video is under the SMP Challenge Community License: free for non-commercial research,
-no redistribution. Videos and tables stay in git-ignored `data/`. If you share results, cite
-the SMP Challenge and display "Powered by SMP Challenge". TRIBE v2 is CC-BY-NC-4.0.
+This repo contains only my code. It does not include any SMP-Video data or TRIBE v2
+weights: each user downloads them from the official source and accepts the license there.
+`data/` and model caches are git-ignored.
+
+### SMP-Video (Social Media Prediction Challenge)
+
+- **Source:** [huggingface.co/datasets/smpchallenge/SMP-Video](https://huggingface.co/datasets/smpchallenge/SMP-Video) (gated: accept the terms while signed in)
+- **License:** SMP Challenge Community License Agreement (shown on the dataset page)
+- **Allowed:** free use for research and non-commercial purposes. Commercial use requires
+  registering with the organizers.
+- **Not allowed:** using the data, derivatives or outputs to develop or enhance a
+  foundational generative AI model.
+- **If you share data or derived work with others**, include a copy of the agreement and its
+  notice ("This SMP Challenge dataset is licensed under the SMP Challenge Community License,
+  Copyright © SMP Challenge. All Rights Reserved.") and display **"Powered by SMP Challenge"**
+  in the related website, app or documentation. This repo shares neither.
+- **Cite:** the dataset page lists four BibTeX entries to cite. The main one:
+
+  ```bibtex
+  @inproceedings{SMPanalysis2023,
+    title     = {SMP Challenge: An Overview and Analysis of Social Media Prediction Challenge},
+    author    = {Wu, Bo and Liu, Peiye and Cheng, Wen-Huang and Liu, Bei and Zeng, Zhaoyang
+                 and Wang, Jia and Huang, Qiushi and Luo, Jiebo},
+    booktitle = {Proceedings of the 31st ACM International Conference on Multimedia},
+    year      = {2023}
+  }
+  ```
+
+  Copy the other three (`SMPdataset2019`, `Wu2017TemporalContext`, `Wu2016Prediction`)
+  from the dataset page.
+
+Powered by SMP Challenge.
+
+### TRIBE v2 (Meta FAIR)
+
+- **Source:** code at [github.com/facebookresearch/tribev2](https://github.com/facebookresearch/tribev2),
+  weights at [huggingface.co/facebook/tribev2](https://huggingface.co/facebook/tribev2)
+- **License:** [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): use and adapt
+  with attribution, **non-commercial only**. The app in this repo is a research demo, not a
+  commercial product.
+- TRIBE's text encoder loads Llama 3.2 from Hugging Face, which has its own license
+  (Llama 3.2 Community License) that you accept on the model page.
+- **Cite:**
+
+  ```bibtex
+  @article{dascoli2026foundation,
+    title   = {A foundation model of vision, audition, and language for in-silico neuroscience},
+    author  = {d'Ascoli, St{\'e}phane and Rapin, J{\'e}r{\'e}my and Benchetrit, Yohann and Brooks, Teon
+               and Begany, Katelyn and Raugel, Jos{\'e}phine and Banville, Hubert and King, Jean-R{\'e}mi},
+    journal = {arXiv preprint arXiv:2605.04326},
+    year    = {2026}
+  }
+  ```
+
+### This repository's code
+
+Licensed under the MIT License (see [LICENSE](LICENSE)). That covers only the code here, not
+the datasets or models above, which keep their own licenses.
