@@ -3,7 +3,7 @@
 *.env
 !.env.example
 
-# Data and models (too big for git; the SMP license also forbids redistribution)
+# Data and model weights: too big for git, and each user downloads them under their own license
 data/raw/*
 data/interim/*
 data/processed/*
@@ -12,6 +12,12 @@ data/features/*
 *.mp4
 *.parquet
 /models/
+cache/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.npy
 reports/runs/
 
 # Python
